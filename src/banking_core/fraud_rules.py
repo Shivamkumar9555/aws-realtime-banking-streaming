@@ -30,6 +30,7 @@ STRUCTURING_UPPER_USD = 9999.99
 
 def normalize_to_usd(amount: float, currency: str) -> float:
     """Convert an amount from an ISO-4217 currency into USD rounded to 2 decimals."""
+    # Convert all currencies into USD so fraud limits apply fairly worldwide.
     code = currency.upper()
     if code not in FX_RATES_TO_USD:
         raise ValueError(f"No FX rate configured for currency '{currency}'")
@@ -48,10 +49,12 @@ def evaluate_single_transaction(
     Returns (risk_score [0..100], triggered_rule_codes, human_readable_reasons).
     """
     amount_usd = normalize_to_usd(event.amount, event.currency)
+    # Start every transaction with a small baseline risk score of 5.
     score = 5
     rules: list[str] = []
     reasons: list[str] = []
 
+    # Rule 1: Flag large single transactions; $50k+ adds extra risk points.
     if amount_usd >= high_value_threshold_usd:
         rules.append("HIGH_VALUE_TRANSACTION")
         reasons.append(
@@ -60,11 +63,13 @@ def evaluate_single_transaction(
         )
         score += 45 if amount_usd < 50000.0 else 65
 
+    # Rule 2: Flag activity coming from high-risk countries.
     if event.country.upper() in ELEVATED_RISK_COUNTRIES:
         rules.append("ELEVATED_RISK_JURISDICTION")
         reasons.append(f"Transaction originated in elevated-risk country {event.country.upper()}")
         score += 40
 
+    # Rule 3: Large online or mobile wires carry higher account-takeover risk.
     if (
         event.transaction_type == TransactionType.WIRE
         and amount_usd >= 5000.0
@@ -76,6 +81,7 @@ def evaluate_single_transaction(
         )
         score += 20
 
+    # Rule 4: Watch amounts just under $10k (common pattern used to dodge bank reporting).
     if (
         event.transaction_type in {TransactionType.DEPOSIT, TransactionType.TRANSFER}
         and STRUCTURING_LOWER_USD <= amount_usd <= STRUCTURING_UPPER_USD
@@ -86,6 +92,7 @@ def evaluate_single_transaction(
         )
         score += 15
 
+    # Cap total risk score at 100.
     return min(score, 100), rules, reasons
 
 
@@ -105,6 +112,7 @@ def classify_account_risk(
     alert_count_in_window: int,
 ) -> RiskStatus:
     """Determine resulting account risk posture from alert severity and alert volume."""
+    # Freeze the account right away on a critical alert or 3+ alerts in one batch.
     if max_severity == AlertSeverity.CRITICAL or alert_count_in_window >= 3:
         return RiskStatus.FROZEN
     if max_severity in {AlertSeverity.HIGH, AlertSeverity.MEDIUM} or alert_count_in_window >= 1:

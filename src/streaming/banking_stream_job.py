@@ -33,12 +33,14 @@ def create_spark_session(
     """Create configured SparkSession for local execution or AWS EMR Serverless."""
     builder = SparkSession.builder.appName(app_name)
 
+    # Local Docker needs the Kafka connector jar downloaded; AWS EMR provides packages via deploy.
     if config.env == "local":
         builder = builder.config(
             "spark.jars.packages",
             "org.apache.spark:spark-sql-kafka-0-10_2.12:3.5.1",
         )
 
+    # Keep shuffle partitions modest for small/medium streams and force UTC timestamps.
     builder = (
         builder.config("spark.sql.shuffle.partitions", "8")
         .config("spark.sql.streaming.schemaInference", "false")
@@ -60,6 +62,7 @@ def _make_alert_batch_writer(
         if batch_df.isEmpty():
             return
 
+        # Cache once because we write the same alerts to Kafka, S3 Gold, and DynamoDB.
         cached_df = batch_df.cache()
         try:
             # 1. Publish structured alerts to Kafka
@@ -99,6 +102,7 @@ def _make_alert_batch_writer(
 
 
 def _trigger_kwargs(config: StreamingConfig, run_once: bool) -> dict[str, object]:
+    # availableNow drains existing Kafka data once and stops (handy for tests/backfills).
     if run_once:
         return {"availableNow": True}
     return {"processingTime": config.trigger_interval}
@@ -116,6 +120,7 @@ def run_streaming_pipeline(
     kafka_opts = config.kafka_spark_options()
     trigger = _trigger_kwargs(config, run_once)
 
+    # Connect Spark to the raw Kafka input stream; read from oldest offsets when testing locally.
     raw_kafka_df = (
         spark.readStream.format("kafka")
         .options(**kafka_opts)
@@ -254,6 +259,7 @@ def main() -> None:
         run_once=args.run_once,
         enable_dynamodb=not args.disable_dynamodb,
     )
+    # Keep the process alive until all one-shot batches finish or any stream stops.
     if args.run_once:
         for query in queries:
             query.awaitTermination()

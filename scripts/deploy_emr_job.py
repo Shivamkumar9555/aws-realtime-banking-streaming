@@ -18,6 +18,7 @@ def cancel_active_jobs(
     wait_seconds: int = 120,
 ) -> list[str]:
     """Cancel active streaming runs matching prefix to avoid checkpoint lock conflicts."""
+    # Find active streaming jobs for this app and ask EMR to stop them cleanly.
     cancelled_ids: list[str] = []
     paginator = client.get_paginator("list_job_runs")
     for page in paginator.paginate(
@@ -31,6 +32,7 @@ def cancel_active_jobs(
                 client.cancel_job_run(applicationId=application_id, jobRunId=run_id)
                 cancelled_ids.append(run_id)
 
+    # Wait until the old job fully stops so two Spark jobs don't lock the same S3 checkpoint.
     deadline = time.time() + wait_seconds
     for run_id in cancelled_ids:
         while time.time() < deadline:
@@ -84,6 +86,7 @@ def build_spark_submit_parameters(
         "--conf spark.driver.cores=2",
         "--conf spark.driver.memory=4G",
     ]
+    # Pass runtime settings to both the Spark driver and all worker executors.
     for key, value in sorted(env_vars.items()):
         parts.append(f"--conf spark.emr-serverless.driverEnv.{key}={value}")
         parts.append(f"--conf spark.executorEnv.{key}={value}")

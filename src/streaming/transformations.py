@@ -26,6 +26,7 @@ def parse_and_route_raw_stream(raw_kafka_df: DataFrame) -> tuple[DataFrame, Data
     Invalid JSON, missing required attributes, negative amounts, unsupported currencies,
     or invalid timestamps are routed to dlq_df so streaming execution never aborts.
     """
+    # Read Kafka bytes as text and try to parse each JSON message into columns.
     decoded_df = raw_kafka_df.select(
         F.col("key").cast("string").alias("kafka_key"),
         F.col("value").cast("string").alias("raw_payload"),
@@ -40,6 +41,7 @@ def parse_and_route_raw_stream(raw_kafka_df: DataFrame) -> tuple[DataFrame, Data
 
     parsed_ts = F.to_timestamp(F.col("parsed.event_timestamp"))
 
+    # Keep only complete, positive-amount records with valid codes and timestamps.
     is_valid = (
         F.col("parsed").isNotNull()
         & F.col("parsed.transaction_id").isNotNull()
@@ -62,6 +64,7 @@ def parse_and_route_raw_stream(raw_kafka_df: DataFrame) -> tuple[DataFrame, Data
         )
     )
 
+    # Clean records move forward with uppercase codes for consistent grouping.
     valid_df = (
         decoded_df.filter(is_valid)
         .select(
@@ -75,6 +78,7 @@ def parse_and_route_raw_stream(raw_kafka_df: DataFrame) -> tuple[DataFrame, Data
         .withColumn("country", F.upper(F.col("country")))
     )
 
+    # Broken records go to the Dead-Letter Queue (DLQ) instead of crashing Spark.
     dlq_df = decoded_df.filter(~is_valid).select(
         F.coalesce(F.col("kafka_key"), F.lit("MALFORMED")).alias("dlq_key"),
         F.to_json(
@@ -94,9 +98,11 @@ def parse_and_route_raw_stream(raw_kafka_df: DataFrame) -> tuple[DataFrame, Data
 
 def enrich_transactions(valid_df: DataFrame, config: StreamingConfig) -> DataFrame:
     """Normalize currency to USD, compute event partitions, and score single-event risk."""
+    # Build a fast Spark lookup map from our currency-to-USD table.
     fx_expr = F.create_map([F.lit(item) for pair in FX_RATES_TO_USD.items() for item in pair])
     elevated_countries = sorted(ELEVATED_RISK_COUNTRIES)
 
+    # Convert amounts to USD, add date/hour folders for S3, and flag single-event signals.
     df = (
         valid_df.withColumn("fx_rate", fx_expr[F.col("currency")])
         .withColumn("amount_usd", F.round(F.col("amount") * F.col("fx_rate"), 2))
@@ -123,6 +129,7 @@ def enrich_transactions(valid_df: DataFrame, config: StreamingConfig) -> DataFra
         )
     )
 
+    # Add up risk points from a baseline of 5 and cap the score at 100.
     score_expr = (
         F.lit(5)
         + F.when(
@@ -150,6 +157,7 @@ def enrich_transactions(valid_df: DataFrame, config: StreamingConfig) -> DataFra
 
 def build_single_tx_alerts(enriched_df: DataFrame) -> DataFrame:
     """Emit immediate alerts for high-risk individual transactions (HIGH or CRITICAL)."""
+    # Only transactions scoring 60 or higher trigger an immediate alert.
     flagged = enriched_df.filter(F.col("single_tx_risk_score") >= 60)
 
     rule_code = (
@@ -172,6 +180,7 @@ def build_single_tx_alerts(enriched_df: DataFrame) -> DataFrame:
         F.lit(" USD"),
     )
 
+    # Use a SHA-256 hash as alert_id so retries overwrite the same DynamoDB record cleanly.
     return flagged.select(
         F.sha2(
             F.concat_ws(":", F.col("account_id"), F.col("transaction_id"), rule_code),
@@ -199,6 +208,8 @@ def build_windowed_fraud_alerts(enriched_df: DataFrame, config: StreamingConfig)
     """
     window_duration = f"{config.velocity_window_minutes} minutes"
 
+    # Group events per account in overlapping 5-minute windows (moving every 1 minute).
+    # The watermark lets Spark accept slightly delayed messages without holding memory forever.
     aggregated = (
         enriched_df.withWatermark("event_ts", config.watermark_delay)
         .groupBy(
@@ -215,6 +226,7 @@ def build_windowed_fraud_alerts(enriched_df: DataFrame, config: StreamingConfig)
         )
     )
 
+    # Check each account window against burst, smurfing, and multi-country travel rules.
     is_velocity = F.col("tx_count") >= F.lit(config.velocity_max_tx_count)
     is_structuring = (
         (F.col("tx_count") >= F.lit(config.structuring_min_tx_count))
