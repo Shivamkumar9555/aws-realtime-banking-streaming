@@ -142,7 +142,10 @@ class TestTransactionModelsAndConfig(unittest.TestCase):
             opts = cfg.kafka_spark_options()
             self.assertEqual(opts["kafka.security.protocol"], "SASL_SSL")
             self.assertEqual(opts["kafka.sasl.mechanism"], "AWS_MSK_IAM")
-            self.assertIn("IAMClientCallbackHandler", opts["kafka.sasl.client.callback.handler.class"])
+            self.assertIn(
+                "IAMClientCallbackHandler",
+                opts["kafka.sasl.client.callback.handler.class"],
+            )
         finally:
             if old_env is not None:
                 os.environ["BANKING_ENV"] = old_env

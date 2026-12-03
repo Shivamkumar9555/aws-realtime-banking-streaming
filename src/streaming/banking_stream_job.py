@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import logging
-from typing import Callable
+from collections.abc import Callable
 
 from pyspark.sql import DataFrame, SparkSession
 from pyspark.sql import functions as F
@@ -26,7 +26,10 @@ logging.basicConfig(
 logger = logging.getLogger("banking-stream-job")
 
 
-def create_spark_session(config: StreamingConfig, app_name: str = "RealtimeBankingFraud") -> SparkSession:
+def create_spark_session(
+    config: StreamingConfig,
+    app_name: str = "RealtimeBankingFraud",
+) -> SparkSession:
     """Create configured SparkSession for local execution or AWS EMR Serverless."""
     builder = SparkSession.builder.appName(app_name)
 

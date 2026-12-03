@@ -235,7 +235,12 @@ def build_windowed_fraud_alerts(enriched_df: DataFrame, config: StreamingConfig)
         F.when(is_impossible_travel & is_velocity, F.lit(95))
         .when(is_impossible_travel, F.lit(88))
         .when(is_structuring, F.lit(82))
-        .otherwise(F.least(F.lit(65) + (F.col("tx_count") - F.lit(config.velocity_max_tx_count)) * 5, F.lit(95)))
+        .otherwise(
+            F.least(
+                F.lit(65) + (F.col("tx_count") - F.lit(config.velocity_max_tx_count)) * 5,
+                F.lit(95),
+            )
+        )
     )
 
     severity = (

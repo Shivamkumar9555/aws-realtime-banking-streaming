@@ -11,9 +11,8 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "src"))
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 
 import deploy_emr_job
 import package_spark_job
@@ -40,7 +39,11 @@ class _StubEMRClient:
                 return [
                     {
                         "jobRuns": [
-                            {"id": "run-old-1", "name": "realtime-banking-streaming-abc", "state": "RUNNING"},
+                            {
+                                "id": "run-old-1",
+                                "name": "realtime-banking-streaming-abc",
+                                "state": "RUNNING",
+                            },
                             {"id": "run-other", "name": "unrelated-job", "state": "RUNNING"},
                         ]
                     }

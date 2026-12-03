@@ -9,7 +9,7 @@ import os
 import random
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from banking_core.models import Channel, TransactionEvent, TransactionType
@@ -34,7 +34,7 @@ NORMAL_COUNTRIES = ["US", "US", "US", "GB", "CA", "DE", "SG", "IN"]
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def build_normal_transaction(rng: random.Random) -> TransactionEvent:
@@ -244,7 +244,8 @@ def run_producer(
         if producer is not None:
             producer.close()
 
-    logger.info("Produced %d transaction events to %s", sent, "stdout (dry-run)" if dry_run else topic)
+    destination = "stdout (dry-run)" if dry_run else topic
+    logger.info("Produced %d transaction events to %s", sent, destination)
     return sent
 
 
@@ -262,7 +263,12 @@ def parse_args() -> argparse.Namespace:
         "--security-protocol",
         default=os.getenv("KAFKA_SECURITY_PROTOCOL", "PLAINTEXT"),
     )
-    parser.add_argument("--count", type=int, default=50, help="Base normal transactions to generate")
+    parser.add_argument(
+        "--count",
+        type=int,
+        default=50,
+        help="Base normal transactions to generate",
+    )
     parser.add_argument("--rate", type=float, default=5.0, help="Events per second")
     parser.add_argument("--include-fraud", action="store_true", default=True)
     parser.add_argument("--no-fraud", dest="include_fraud", action="store_false")

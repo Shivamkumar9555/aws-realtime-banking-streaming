@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
-from enum import Enum
+from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Any
 
 
-class TransactionType(str, Enum):
+class TransactionType(StrEnum):
     """Supported real-time banking transaction types."""
 
     DEPOSIT = "DEPOSIT"
@@ -19,7 +19,7 @@ class TransactionType(str, Enum):
     WIRE = "WIRE"
 
 
-class Channel(str, Enum):
+class Channel(StrEnum):
     """Customer origination channels."""
 
     MOBILE = "MOBILE"
@@ -29,7 +29,7 @@ class Channel(str, Enum):
     ACH = "ACH"
 
 
-class AlertSeverity(str, Enum):
+class AlertSeverity(StrEnum):
     """Fraud alert severity tiers."""
 
     LOW = "LOW"
@@ -38,7 +38,7 @@ class AlertSeverity(str, Enum):
     CRITICAL = "CRITICAL"
 
 
-class RiskStatus(str, Enum):
+class RiskStatus(StrEnum):
     """Customer account risk posture."""
 
     NORMAL = "NORMAL"
@@ -56,8 +56,8 @@ def parse_iso_timestamp(value: str) -> datetime:
         normalized = f"{normalized[:-1]}+00:00"
     parsed = datetime.fromisoformat(normalized)
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
+        parsed = parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
 
 
 @dataclass(frozen=True)
