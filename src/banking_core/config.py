@@ -37,13 +37,16 @@ class StreamingConfig:
     @classmethod
     def from_env(cls, env_override: str | None = None) -> StreamingConfig:
         """Build configuration from environment variables with safe defaults."""
+        # Pick 'local' (Docker) or 'aws' (MSK + EMR) from CLI flag or env var.
         env = (env_override or os.getenv("BANKING_ENV", "local")).strip().lower()
         if env not in {"local", "aws"}:
             raise ValueError(f"Unsupported BANKING_ENV '{env}'. Expected 'local' or 'aws'.")
 
+        # Local Kafka uses plain text; AWS MSK requires encrypted IAM authentication.
         default_protocol = "SASL_SSL" if env == "aws" else "PLAINTEXT"
         default_auth_mode = "IAM" if env == "aws" else "NONE"
 
+        # Empty string means real AWS DynamoDB; a URL like http://localhost:4566 uses LocalStack.
         endpoint = os.getenv("DYNAMODB_ENDPOINT_URL", "").strip() or None
 
         return cls(
@@ -80,6 +83,7 @@ class StreamingConfig:
             "kafka.bootstrap.servers": self.kafka_bootstrap_servers,
             "kafka.security.protocol": self.kafka_security_protocol,
         }
+        # Tell Spark's Kafka client to sign requests with AWS IAM instead of a password.
         if self.kafka_security_protocol.upper() == "SASL_SSL" and self.kafka_auth_mode == "IAM":
             options.update(
                 {

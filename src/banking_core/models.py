@@ -52,9 +52,11 @@ SUPPORTED_CURRENCIES = frozenset({"USD", "EUR", "GBP", "INR", "CAD", "AUD", "SGD
 def parse_iso_timestamp(value: str) -> datetime:
     """Parse an ISO-8601 timestamp string and enforce timezone-aware UTC."""
     normalized = value.strip()
+    # Python's fromisoformat handles '+00:00' across versions; convert trailing 'Z' to UTC offset.
     if normalized.endswith("Z"):
         normalized = f"{normalized[:-1]}+00:00"
     parsed = datetime.fromisoformat(normalized)
+    # Treat timestamps without a timezone as UTC so all window math uses one clock.
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=UTC)
     return parsed.astimezone(UTC)
@@ -84,6 +86,7 @@ class TransactionEvent:
 
     def validate(self) -> None:
         """Validate required fields, numeric bounds, enums, and timestamp formatting."""
+        # Reject blank IDs and zero/negative amounts so bad inputs go to the DLQ.
         if not self.transaction_id or not self.transaction_id.strip():
             raise ValueError("transaction_id must be non-empty")
         if not self.account_id or not self.account_id.strip():
@@ -94,11 +97,13 @@ class TransactionEvent:
             raise ValueError(f"unsupported currency '{self.currency}'")
         if len(self.country.strip()) != 2 or not self.country.strip().isalpha():
             raise ValueError(f"country must be a 2-letter ISO code, got '{self.country}'")
+        # Money transfers and wires must name who receives the money.
         if self.transaction_type in {TransactionType.TRANSFER, TransactionType.WIRE}:
             if not self.counterparty_account_id or not self.counterparty_account_id.strip():
                 raise ValueError(
                     f"counterparty_account_id is required for {self.transaction_type.value}"
                 )
+        # Ensure the event time is a valid date/time string.
         parse_iso_timestamp(self.event_timestamp)
 
     def to_dict(self) -> dict[str, Any]:
@@ -117,6 +122,7 @@ class TransactionEvent:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> TransactionEvent:
         """Construct and validate a TransactionEvent from a raw dictionary."""
+        # Check that all mandatory fields exist before converting types.
         required = {
             "transaction_id",
             "account_id",
@@ -131,6 +137,7 @@ class TransactionEvent:
         if missing:
             raise ValueError(f"Missing required fields: {', '.join(missing)}")
 
+        # Uppercase text codes so 'usd' and 'USD' behave identically.
         return cls(
             transaction_id=str(data["transaction_id"]),
             account_id=str(data["account_id"]),

@@ -50,6 +50,7 @@ def build_normal_transaction(rng: random.Random) -> TransactionEvent:
     )
     account_id = rng.choice(NORMAL_ACCOUNTS)
     merchant_id, merchant_cat = rng.choice(MERCHANTS)
+    # Match realistic channels to each transaction type (e.g., withdrawals happen at ATMs).
     channel = {
         TransactionType.CARD_PAYMENT: rng.choice([Channel.POS, Channel.WEB]),
         TransactionType.DEPOSIT: rng.choice([Channel.ACH, Channel.MOBILE, Channel.ATM]),
@@ -58,6 +59,7 @@ def build_normal_transaction(rng: random.Random) -> TransactionEvent:
         TransactionType.WIRE: Channel.WEB,
     }[tx_type]
 
+    # Transfers and wires need another account to send money to.
     counterparty = (
         rng.choice([acc for acc in NORMAL_ACCOUNTS if acc != account_id])
         if tx_type in {TransactionType.TRANSFER, TransactionType.WIRE}
@@ -171,6 +173,7 @@ def build_invalid_dlq_payload() -> str:
 def _create_kafka_producer(bootstrap_servers: str, security_protocol: str) -> Any:
     from kafka import KafkaProducer
 
+    # Wait for all Kafka replicas ('acks=all') and retry temporary network blips.
     kwargs: dict[str, Any] = {
         "bootstrap_servers": [s.strip() for s in bootstrap_servers.split(",") if s.strip()],
         "key_serializer": lambda k: k.encode("utf-8") if k else None,
@@ -184,6 +187,7 @@ def _create_kafka_producer(bootstrap_servers: str, security_protocol: str) -> An
 
 
 def _extract_partition_key(raw_payload: str) -> str:
+    # Use account_id as the Kafka key so all transactions for one user stay in order.
     try:
         parsed = json.loads(raw_payload)
         return str(parsed.get("account_id", "UNKNOWN"))
@@ -218,6 +222,7 @@ def run_producer(
                 producer.send(topic, key=key, value=raw_payload)
             sent += 1
 
+            # Inject a full set of fraud test scenarios every 15 normal transactions.
             if include_fraud and (i + 1) % 15 == 0:
                 for fraud_payload in build_fraud_scenarios(rng):
                     fraud_key = _extract_partition_key(fraud_payload)
@@ -227,6 +232,7 @@ def run_producer(
                         producer.send(topic, key=fraud_key, value=fraud_payload)
                     sent += 1
 
+            # Inject an invalid record every 25 transactions to test DLQ routing.
             if include_dlq and (i + 1) % 25 == 0:
                 dlq_payload = build_invalid_dlq_payload()
                 if dry_run:

@@ -14,9 +14,11 @@ logger = logging.getLogger(__name__)
 
 def _to_dynamodb_value(value: Any) -> Any:
     """Convert floats into DynamoDB-safe Decimal objects recursively."""
+    # DynamoDB rejects Python floats, so convert numbers to exact Decimal values.
     if isinstance(value, float):
         return Decimal(str(round(value, 4)))
     if isinstance(value, dict):
+        # Skip None values because empty attributes are cleaner to omit in DynamoDB.
         return {k: _to_dynamodb_value(v) for k, v in value.items() if v is not None}
     if isinstance(value, list):
         return [_to_dynamodb_value(v) for v in value]
@@ -37,6 +39,7 @@ class DynamoDBFraudSink:
         if dynamodb_resource is None:
             import boto3
 
+            # Allow injecting a fake resource in tests or connecting to LocalStack locally.
             kwargs: dict[str, Any] = {"region_name": region_name}
             if endpoint_url:
                 kwargs["endpoint_url"] = endpoint_url
@@ -62,11 +65,13 @@ class DynamoDBFraudSink:
             AlertSeverity.CRITICAL: 4,
         }
 
+        # Write alerts in batch and overwrite matching keys so retries never create duplicates.
         with self.alerts_table.batch_writer(overwrite_by_pkeys=["account_id", "alert_id"]) as batch:
             for alert in alerts:
                 item = _to_dynamodb_value(alert)
                 batch.put_item(Item=item)
 
+                # Track the highest severity and alert count per account in this micro-batch.
                 account_id = str(alert["account_id"])
                 sev = AlertSeverity(str(alert["severity"]).upper())
                 score = int(alert.get("risk_score", 0))
@@ -90,6 +95,7 @@ class DynamoDBFraudSink:
                         existing["last_alert_at"] = detected_at
                         existing["last_rule_code"] = str(alert["rule_code"])
 
+        # Update each affected account's overall risk status (NORMAL -> REVIEW -> FROZEN).
         for account_id, summary in account_summary.items():
             risk_status = classify_account_risk(
                 max_severity=summary["max_severity"],

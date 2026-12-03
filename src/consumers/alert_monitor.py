@@ -24,6 +24,7 @@ def consume_alerts(
     """Subscribe to the Kafka alerts topic and display structured alerts."""
     from kafka import KafkaConsumer
 
+    # Stop automatically after 15s of silence only when --max-messages is set.
     consumer = KafkaConsumer(
         topic,
         bootstrap_servers=[s.strip() for s in bootstrap_servers.split(",") if s.strip()],
@@ -37,6 +38,7 @@ def consume_alerts(
     try:
         logger.info("Listening on Kafka topic '%s' (%s)...", topic, bootstrap_servers)
         for msg in consumer:
+            # Format valid JSON alerts nicely; fall back to raw text if not JSON.
             try:
                 payload = json.loads(msg.value)
                 severity = payload.get("severity", "UNKNOWN")

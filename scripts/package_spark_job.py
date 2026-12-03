@@ -15,10 +15,12 @@ INCLUDED_PACKAGES = ("banking_core", "aws_sinks", "streaming")
 
 def build_artifacts(output_dir: Path = DIST_DIR) -> tuple[Path, Path]:
     """Create dist/banking_pkg.zip and dist/banking_stream_job.py."""
+    # Start from a clean dist/ folder so stale build files are never uploaded.
     if output_dir.exists():
         shutil.rmtree(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
 
+    # Bundle our Python packages into one zip file for EMR's --py-files argument.
     zip_path = output_dir / "banking_pkg.zip"
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         for pkg in INCLUDED_PACKAGES:
@@ -31,6 +33,7 @@ def build_artifacts(output_dir: Path = DIST_DIR) -> tuple[Path, Path]:
                 arcname = file_path.relative_to(SRC_DIR)
                 zf.write(file_path, arcname=str(arcname))
 
+    # Copy the main Spark script alongside the zip as the EMR entrypoint.
     entrypoint_src = SRC_DIR / "streaming" / "banking_stream_job.py"
     entrypoint_dst = output_dir / "banking_stream_job.py"
     shutil.copy2(entrypoint_src, entrypoint_dst)
