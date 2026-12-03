@@ -7,7 +7,7 @@ name = "aws-realtime-banking-streaming"
 version = "0.1.0"
 description = "Real-time banking transaction processing and fraud detection using Apache Kafka, PySpark Structured Streaming, AWS (MSK, EMR Serverless, S3, DynamoDB), and GitHub Actions."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "boto3>=1.34.0",
     "kafka-python-ng>=2.2.2",
@@ -30,7 +30,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "scripts"]
 addopts = "-v"
 
 [tool.ruff]
@@ -40,3 +40,17 @@ target-version = "py311"
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "UP", "B"]
 ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*.py" = ["E402"]
+
+[tool.ruff.lint.isort]
+known-first-party = [
+    "aws_sinks",
+    "banking_core",
+    "consumers",
+    "deploy_emr_job",
+    "package_spark_job",
+    "producer",
+    "streaming",
+]

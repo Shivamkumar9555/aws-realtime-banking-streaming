@@ -17,7 +17,7 @@ def cancel_active_jobs(
     job_name_prefix: str,
     wait_seconds: int = 120,
 ) -> list[str]:
-    """Cancel any active streaming runs matching job_name_prefix to prevent checkpoint lock conflicts."""
+    """Cancel active streaming runs matching prefix to avoid checkpoint lock conflicts."""
     cancelled_ids: list[str] = []
     paginator = client.get_paginator("list_job_runs")
     for page in paginator.paginate(
