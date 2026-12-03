@@ -5,4 +5,4 @@ msk_instance_type      = "kafka.m5.large"
 msk_broker_count       = 2
 msk_ebs_volume_size_gb = 250
 enable_nat_gateway     = true
-github_repository      = "your-org/aws-realtime-banking-streaming"
+github_repository      = "Shivamkumar9555/aws-realtime-banking-streaming"
