@@ -48,20 +48,21 @@ jobs:
       - name: Package PySpark streaming job
         run: python scripts/package_spark_job.py
 
-      - name: Authenticate to AWS via GitHub OIDC (no static keys)
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
-          aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
-
-      - name: Deploy & restart streaming job on EMR Serverless
-        run: |
-          python scripts/deploy_emr_job.py \
-            --application-id "${{ secrets.EMR_APPLICATION_ID }}" \
-            --execution-role-arn "${{ secrets.EMR_EXECUTION_ROLE_ARN }}" \
-            --artifacts-bucket "${{ secrets.S3_ARTIFACTS_BUCKET }}" \
-            --lakehouse-bucket "${{ secrets.S3_LAKEHOUSE_BUCKET }}" \
-            --msk-bootstrap-brokers "${{ secrets.MSK_BOOTSTRAP_BROKERS }}" \
-            --alerts-table "${{ vars.DYNAMODB_ALERTS_TABLE || 'realtime-banking-dev-fraud-alerts' }}" \
-            --account-risk-table "${{ vars.DYNAMODB_ACCOUNT_RISK_TABLE || 'realtime-banking-dev-account-risk' }}" \
-            --region "${{ vars.AWS_REGION || 'us-east-1' }}"
+      # Commented out until AWS OIDC role and EMR/S3/MSK secrets are configured in GitHub Environment/Repository secrets:
+      # - name: Authenticate to AWS via GitHub OIDC (no static keys)
+      #   uses: aws-actions/configure-aws-credentials@v4
+      #   with:
+      #     role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+      #     aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
+      #
+      # - name: Deploy & restart streaming job on EMR Serverless
+      #   run: |
+      #     python scripts/deploy_emr_job.py \
+      #       --application-id "${{ secrets.EMR_APPLICATION_ID }}" \
+      #       --execution-role-arn "${{ secrets.EMR_EXECUTION_ROLE_ARN }}" \
+      #       --artifacts-bucket "${{ secrets.S3_ARTIFACTS_BUCKET }}" \
+      #       --lakehouse-bucket "${{ secrets.S3_LAKEHOUSE_BUCKET }}" \
+      #       --msk-bootstrap-brokers "${{ secrets.MSK_BOOTSTRAP_BROKERS }}" \
+      #       --alerts-table "${{ vars.DYNAMODB_ALERTS_TABLE || 'realtime-banking-dev-fraud-alerts' }}" \
+      #       --account-risk-table "${{ vars.DYNAMODB_ACCOUNT_RISK_TABLE || 'realtime-banking-dev-account-risk' }}" \
+      #       --region "${{ vars.AWS_REGION || 'us-east-1' }}"
